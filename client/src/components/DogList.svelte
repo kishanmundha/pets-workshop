@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
+    import NewDogForm from './NewDogForm.svelte';
 
     interface Dog {
         id: number;
@@ -8,32 +9,88 @@
     }
 
     export let dogs: Dog[] = [];
+    interface Breed { id: number; name: string }
+    let breeds: Breed[] = [];
     let loading = true;
     let error: string | null = null;
 
-    const fetchDogs = async () => {
-        loading = true;
+    let selectedBreed: string = '';
+    let availableOnly: boolean = false;
+    let controller: AbortController | null = null;
+
+    const fetchBreeds = async () => {
         try {
-            const response = await fetch('/api/dogs');
+            const res = await fetch('/api/breeds');
+            if (res.ok) {
+                breeds = await res.json();
+            }
+        } catch (_) {
+            // silently ignore
+        }
+    };
+
+    const fetchDogs = async () => {
+        if (controller) controller.abort();
+        controller = new AbortController();
+        loading = true;
+        error = null;
+        try {
+            const params = new URLSearchParams();
+            if (selectedBreed) params.set('breed_id', selectedBreed);
+            if (availableOnly) params.set('available_only', '1');
+            const qs = params.toString();
+            const url = qs ? `/api/dogs?${qs}` : '/api/dogs';
+            const response = await fetch(url, { signal: controller.signal });
             if(response.ok) {
                 dogs = await response.json();
-            } else {
+            } else if (response.status !== 499) {
                 error = `Failed to fetch data: ${response.status} ${response.statusText}`;
             }
         } catch (err) {
-            error = `Error: ${err instanceof Error ? err.message : String(err)}`;
+            if ((err as any)?.name !== 'AbortError') {
+                error = `Error: ${err instanceof Error ? err.message : String(err)}`;
+            }
         } finally {
             loading = false;
         }
     };
 
+    let showModal = false;
+
+    const handleCreated = () => {
+        showModal = false;
+        fetchDogs();
+    };
+
+    // initial load
     onMount(() => {
+        fetchBreeds();
         fetchDogs();
     });
+
+    // Refetch will be triggered explicitly via on:change handlers on controls.
 </script>
 
 <div>
-    <h2 class="text-2xl font-medium mb-6 text-slate-100">Available Dogs</h2>
+    <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-medium text-slate-100">Available Dogs</h2>
+        <button on:click={() => showModal = true} class="px-4 py-2 rounded bg-blue-600 hover:bg-blue-500 text-sm font-medium text-white transition-colors shadow-md shadow-blue-900/30">Add Dog</button>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-4 mb-6 items-start sm:items-end">
+        <div class="flex flex-col">
+            <label class="text-sm text-slate-400 mb-1" for="breedFilter">Breed</label>
+            <select id="breedFilter" bind:value={selectedBreed} on:change={fetchDogs} class="bg-slate-800 border border-slate-700 text-slate-100 rounded px-3 py-2 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                <option value=''>All Breeds</option>
+                {#each breeds as b}
+                    <option value={b.id}>{b.name}</option>
+                {/each}
+            </select>
+        </div>
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none text-slate-300 mt-2 sm:mt-0">
+            <input type="checkbox" bind:checked={availableOnly} on:change={fetchDogs} class="h-4 w-4 rounded border-slate-600 bg-slate-800 text-blue-500 focus:ring-blue-500" />
+            <span class="text-sm">Only show available</span>
+        </label>
+    </div>
     
     {#if loading}
         <!-- loading animation -->
@@ -83,6 +140,19 @@
                     </div>
                 </a>
             {/each}
+        </div>
+    {/if}
+
+    {#if showModal}
+        <div class="fixed inset-0 z-40 flex items-start sm:items-center justify-center p-4">
+            <div class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm" on:click={() => showModal = false}></div>
+            <div class="relative z-50 w-full max-w-xl animate-fade-in-up">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-lg font-semibold text-slate-100">Add New Dog</h3>
+                    <button class="text-slate-400 hover:text-slate-200" on:click={() => showModal = false} aria-label="Close dialog">✕</button>
+                </div>
+                <NewDogForm on:created={handleCreated} />
+            </div>
         </div>
     {/if}
 </div>

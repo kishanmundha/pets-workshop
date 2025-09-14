@@ -18,6 +18,38 @@
     let loading = true;
     let error: string | null = null;
     let dogData: Dog | null = null;
+    let updating = false;
+    let updateError: string | null = null;
+
+    const nextStatus = (current: Dog['status']): Dog['status'] => {
+        if (current === 'AVAILABLE') return 'PENDING';
+        if (current === 'PENDING') return 'ADOPTED';
+        return 'AVAILABLE';
+    };
+
+    const cycleStatus = async () => {
+        if (!dogData || updating) return;
+        updateError = null;
+        const target = nextStatus(dogData.status);
+        updating = true;
+        try {
+            const res = await fetch(`/api/dogs/${dogData.id}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: target })
+            });
+            if (res.ok) {
+                const json = await res.json();
+                dogData = { ...dogData, status: json.status as Dog['status'] };
+            } else {
+                updateError = `Failed to update: ${res.status}`;
+            }
+        } catch (err) {
+            updateError = err instanceof Error ? err.message : String(err);
+        } finally {
+            updating = false;
+        }
+    };
     
     onMount(async () => {
         // If dog object is provided directly, use it
@@ -62,7 +94,7 @@
 {:else if dogData}
     <div class="bg-slate-800/70 backdrop-blur-sm border border-slate-700 rounded-xl overflow-hidden">
         <div class="p-6">
-            <div class="flex justify-between items-start">
+            <div class="flex justify-between items-start gap-4">
                 <h1 class="text-3xl font-bold text-slate-100 mb-2">{dogData.name}</h1>
                 {#if dogData.status === 'AVAILABLE'}
                     <span class="bg-green-500/20 text-green-400 text-sm px-3 py-1 rounded-full">Available</span>
@@ -70,6 +102,15 @@
                     <span class="bg-amber-500/20 text-amber-400 text-sm px-3 py-1 rounded-full">Pending Adoption</span>
                 {:else}
                     <span class="bg-red-500/20 text-red-400 text-sm px-3 py-1 rounded-full">Adopted</span>
+                {/if}
+            </div>
+            <div class="mt-4 flex items-center gap-3">
+                <button on:click={cycleStatus} disabled={updating} class="px-4 py-2 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium text-white transition-colors">
+                    {#if updating}Updating...{/if}
+                    {#if !updating}Change Status{/if}
+                </button>
+                {#if updateError}
+                    <span class="text-red-400 text-sm">{updateError}</span>
                 {/if}
             </div>
             

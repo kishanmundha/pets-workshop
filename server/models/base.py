@@ -19,3 +19,13 @@ class BaseModel(db.Model):
             raise ValueError(f"{field_name} must be at least {min_length} characters")
             
         return value
+
+    @staticmethod
+    def validate_age(age):
+        if age is None:
+            return age
+        if not isinstance(age, int):
+            raise ValueError("Age must be an integer")
+        if age < 0 or age > 20:
+            raise ValueError("Age must be between 0 and 20")
+        return age

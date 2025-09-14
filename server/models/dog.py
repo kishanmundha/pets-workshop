@@ -34,6 +34,10 @@ class Dog(BaseModel):
         if gender not in ['Male', 'Female', 'Unknown']:
             raise ValueError("Gender must be 'Male', 'Female', or 'Unknown'")
         return gender
+
+    @validates('age')
+    def validate_age_field(self, key, age):
+        return self.validate_age(age)
     
     @validates('description')
     def validate_description(self, key, description):
